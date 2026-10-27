@@ -38,7 +38,7 @@ What lives **outside** the replicated state:
 - access information (`mg h`, `mg l`, `me la=`/`fetch=`) is local to a replica and not replicated;
 - physically removing expired items is a local cleanup (see below) and does not affect the outcome of later writes.
 
-Determinism rests on two assumptions: all nodes use the same `max_item_size` (see [Configuration](Configuration#topology-rules)), and the meta protocol's "token handed out" flag is not essential for correctness — it is not stored in snapshots (see [Text Protocol](Text-Protocol#leases-and-stale-values)).
+Applying an entry also depends on `max_item_size`, so it is part of `cluster_id`: nodes with different limits reject each other instead of diverging (see [Configuration](Configuration#topology-rules)). Snapshots carry the complete item state, including the meta protocol's "token handed out" mark, so a replica restored from a snapshot is in exactly the state it would reach by applying the log (see [Text Protocol](Text-Protocol#leases-and-stale-values)).
 
 ## Write path
 

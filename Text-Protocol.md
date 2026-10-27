@@ -91,6 +91,7 @@ General rules, same as memcached:
 - A flag is one character, sometimes with an argument attached: `T30`, `Oabc`.
 - All meta commands share one flag table. A known flag that means nothing for the command is silently ignored; an unknown one is `CLIENT_ERROR invalid flag`. A repeated flag is `CLIENT_ERROR duplicate flag`. A flag that does not start with a letter or digit is `CLIENT_ERROR bad command line format`. For `ma`, every flag error except a bad mode is `CLIENT_ERROR invalid or duplicate flag`.
 - Return flags are written in request order. `O` and `k` are echoed on **every** reply, including `EN`/`NF`/`NS`/`EX`.
+- `ms` reports only `O`, `k`, `c` and `s`; other return flags (`f`, `t`, `h`, `l`) are accepted and ignored, as in memcached.
 - After the return flags, `mg` appends `Z`, `X`, `W` (in that order).
 - An error in `ms` skips the data block if `<datalen>` could be parsed.
 
@@ -105,7 +106,7 @@ General rules, same as memcached:
 | `k` | — | all | Return the key: `k<key>`. |
 | `l` | — | mg | `l<secs>`: seconds since the previous access. |
 | `O` | opaque | all | Echo the token as is. |
-| `s` | — | mg ma | Return the value size: `s<bytes>`. |
+| `s` | — | mg ms ma | Return the value size: `s<bytes>`. For `ms`: the size of the stored value (after `MA`/`MP`, of the combined value), or of the value sent when nothing was stored (`NS`/`EX`/`NF`). |
 | `t` | — | mg ma | Return the remaining TTL: `t<secs>`, `-1` = never expires. |
 | `q` | — | all | Quiet mode: suppress the nominal reply — `EN` for `mg`, `HD` for `ms`/`md`, `HD`/`VA` for `ma`. Errors and other statuses are still sent. Idiom: a batch of `q` commands followed by `mn`. |
 | `u` | — | mg | Do not record the access (`h`/`l` are not updated). |
@@ -134,7 +135,7 @@ Stampede protection works like memcached:
 
 An `mg` that changes state (`T`, `N` on a miss, handing out `W`) goes through the Raft log as a write. A plain `mg` is a local read on the leader.
 
-> Handed-out tokens (`W`) are not stored in snapshots: after a node restart or after a replica installs a snapshot from the leader, a token may be handed out again.
+The "token handed out" mark is part of the replicated item state and is stored in snapshots. A replica that restarts or installs a snapshot answers the next `mg` exactly like the others: `Z`, not a second `W`.
 
 ## stats
 

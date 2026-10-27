@@ -8,7 +8,7 @@
 pmcd -c /etc/pmcd/node.toml
 ```
 
-Config: [Configuration](Configuration). The `[cluster]` section must be identical on all nodes; otherwise their `cluster_id` differs and they reject each other's traffic.
+Config: [Configuration](Configuration). The `[cluster]` section and `max_item_size` must be identical on all nodes; otherwise their `cluster_id` differs and they reject each other's traffic.
 
 A normal start looks like this in the log:
 
@@ -156,7 +156,7 @@ In a cluster, replication itself protects against losing one node; backups are f
 |---|---|
 | Change `cluster.shards` (or `--shards`) on existing data | Slots are remapped: keys end up in "foreign" shards and become invisible. The new shards are created empty. |
 | Change `cluster.replication` or `cluster.nodes` on a live cluster | `cluster_id` changes, so nodes with the old config reject the new ones. Group membership is recorded in the Raft logs, and there is no membership change. |
-| Use different `max_item_size` values on different nodes | Replicas apply the same entry differently and their state diverges. This parameter is not part of `cluster_id`. |
+| Use different `max_item_size` values on different nodes | It is part of `cluster_id`, so such nodes reject each other and shards lose quorum. To change it, restart all nodes with the new value. |
 | Run two clusters with the same `cluster.name`, shards, replication and nodes | Their `cluster_id` is equal, so the protection against mixing logs does not kick in. Change `name`. |
 | Delete or edit `vote`, `purged`, WAL segments or snapshots by hand | Breaks Raft guarantees: a node may vote twice or lose acknowledged writes. |
 | Start a node with an empty `data_dir` in place of a lost one | See [Losing a node](#losing-a-node-or-a-disk). |

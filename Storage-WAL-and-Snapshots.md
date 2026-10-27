@@ -102,7 +102,7 @@ u16 key_len | key | u32 flags | u64 exptime | u64 cas | u64 stored_at | u8 bits 
 | `exptime` | Absolute unix expiry time, 0 = never. |
 | `cas` | Index of the log entry that last modified the item. |
 | `stored_at` | Replicated time of the last modification (used by delayed `flush_all`). |
-| `bits` | Meta protocol flags: 1 = stale. The "token handed out" flag (2) is not written to snapshots. |
+| `bits` | Meta protocol flags: 1 = stale, 2 = recache token handed out. |
 
 Read limits: header up to 16 MiB, value up to 256 MiB. Items are loaded into memory as they are read and the CRC is compared at the end. A mismatch is an error: on startup the shard does not open; when installing a snapshot from the leader the installation fails.
 

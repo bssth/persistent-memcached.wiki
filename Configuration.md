@@ -14,8 +14,8 @@ Every section uses `deny_unknown_fields`: a typo in a key name is a startup erro
 | `data_dir` | path | `"data"` | Data directory: one `shard-NNNNN` subdirectory per local shard. See [Storage](Storage-WAL-and-Snapshots#data_dir-layout). |
 | `memcache_listen` | string | `"0.0.0.0:11211"` | Address of the memcached text protocol. A host name is allowed. |
 | `grpc_listen` | string | `"0.0.0.0:11212"` | Address of gRPC: the public API and node-to-node traffic (Raft, forwarding). Must be `IP:port`; host names are not accepted. |
-| `max_item_size` | integer, bytes | `1048576` (1 MiB) | Maximum `key + value + 56 bytes` per item, like memcached `-I`. At least 1024. **Must be the same on all nodes**, see below. |
-| `memory_limit_mb` | u64 | `0` | Memory limit for items, 0 = unlimited. Above the limit, writes that add data get `SERVER_ERROR out of memory storing object`. **Applies to each shard separately**, see [Consistency](Consistency-Time-and-CAS#memory-limit). |
+| `max_item_size` | integer, bytes | `1048576` (1 MiB) | Maximum `key + value + 56 bytes` per item, like memcached `-I`. At least 1024. Part of `cluster_id`, so it **must be the same on all nodes**, see below. |
+| `memory_limit_mb` | u64 | `0` | Memory limit for items on this node, 0 = unlimited. It covers all shard replicas on the node together, followers included. Above the limit, writes that add data get `SERVER_ERROR out of memory storing object`. See [Consistency](Consistency-Time-and-CAS#memory-limit). |
 | `fsync` | bool | `true` | fsync the log before acknowledging a write. `false` is faster, but the latest writes may be lost on power failure. |
 | `read_consistency` | `"leader"` \| `"linearizable"` | `"leader"` | `leader`: reads are served from the shard leader's memory. `linearizable`: before each read the leader confirms its leadership with a quorum (Raft read-index). See [Consistency](Consistency-Time-and-CAS#reads). |
 
@@ -123,15 +123,17 @@ On real machines each node usually has its own file: only `node_id`, `data_dir` 
 
 The topology is **static**: it is derived entirely from `[cluster]` at startup and does not change while the cluster runs.
 
-**`cluster_id`** is an FNV-1a hash of `cluster.name`, `cluster.shards`, `cluster.replication` and the node list (`id` and `grpc` of every node). It travels in every node-to-node request (`Cluster.Raft`, `Cluster.Execute`). A node with a different `cluster_id` answers `FAILED_PRECONDITION`: "request from a different cluster … check cluster.nodes". The value is printed at startup: `pmcd started cluster_id=…`.
+**`cluster_id`** is an FNV-1a hash of `cluster.name`, `cluster.shards`, `cluster.replication`, `max_item_size` and the node list (`id` and `grpc` of every node). It travels in every node-to-node request (`Cluster.Raft`, `Cluster.Execute`). A node with a different `cluster_id` answers `FAILED_PRECONDITION`: "request from a different cluster … check that [cluster] and max_item_size are the same on all nodes". The value is printed at startup: `pmcd started cluster_id=…`.
 
 **Must be identical on all nodes:**
 
 | What | Why |
 |---|---|
-| `cluster.name`, `cluster.shards`, `cluster.replication`, `cluster.nodes[*].id` and `.grpc` | They make up `cluster_id`; otherwise nodes reject each other's traffic. |
-| `max_item_size` | Applying a log entry checks the item size. With different limits, replicas would apply the same entry differently and their state would diverge. This parameter is **not** part of `cluster_id` — keep it in sync yourself. |
+| `cluster.name`, `cluster.shards`, `cluster.replication`, `cluster.nodes[*].id` and `.grpc` | They define the topology and make up `cluster_id`; otherwise nodes reject each other's traffic. |
+| `max_item_size` | Applying a log entry checks the item size, so replicas with different limits would apply the same entry differently. It is part of `cluster_id`: a node with a different value is rejected instead of silently diverging. |
 | `[raft]` | Not checked, but different timeouts within one group are a bad idea. |
+
+`cluster_id` is not stored on disk. Changing `max_item_size` is therefore safe for the data: restart every node with the new value, and nodes with the old and the new value reject each other until all of them run the same one. Changing the topology values is a different matter, see the last paragraph.
 
 **May differ:** `node_id`, `data_dir`, `memcache_listen`, `grpc_listen` (the listen address; the address other nodes use is in `cluster.nodes`), `fsync`, `memory_limit_mb`, `read_consistency`, `cluster.nodes[*].memcache`.
 

@@ -90,8 +90,8 @@ All three values (`flush_index`, `flush_at`, `flush_floor`) are part of the repl
 
 `memory_limit_mb` protects against running out of memory; it is not an eviction mechanism:
 
-- It is enforced **per shard**: every replica of a shard compares its own data size with the full `memory_limit_mb`. A node with several shards can use up to `shards_on_node × memory_limit_mb`.
-- The size is the sum of `key + value + 56` bytes over the shard's items, including expired items not yet cleaned up.
+- It covers the **whole node**: what counts is the sum over all shard replicas on the node, leaders and followers alike, since they all live in this node's RAM. `stats limit_maxbytes` reports the same number.
+- The size is the sum of `key + value + 56` bytes over those items, including expired items not yet cleaned up.
 - It is checked **before** the write, on the first node with a replica of the shard that the request passes through (usually the leader; a request that arrives at a follower may be rejected there), and only for operations that add data: storing a value, `ma N`/`mg N` autovivify. Deletes, `incr`/`decr` and `touch` always pass — a full shard can still free space.
 - The check is "already above the limit?", without the size of the new write: the limit can be exceeded by one write.
 - Reply: `SERVER_ERROR out of memory storing object` (gRPC `RESOURCE_EXHAUSTED`), counter `store_no_memory`.

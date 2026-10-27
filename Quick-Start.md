@@ -70,7 +70,7 @@ scripts/cargo.sh build                 # cluster.sh uses the debug binary by def
 scripts/cluster.sh start               # or: scripts/cluster.sh start --release
 ```
 
-> `cluster.sh` looks for the binary at `$CARGO_TARGET_DIR/<debug|release>/pmcd`, defaulting to `~/.cache/pmcd-target` when the variable is unset. If you built with plain `cargo build` (into `./target`), run `CARGO_TARGET_DIR=target scripts/cluster.sh start`.
+> `cluster.sh` looks for the binary in the same target directory that `scripts/cargo.sh` builds into (it asks `cargo metadata`, so `CARGO_TARGET_DIR` and the WSL rule above apply). A plain `cargo build` outside `/mnt/...` works too. If the binary is missing, the script says which build command to run. `restart` reuses the binary that `start` ran, debug or release.
 
 | Node | memcached text | gRPC |
 |---|---|---|

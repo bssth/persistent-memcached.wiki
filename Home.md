@@ -13,7 +13,7 @@
 | Sharding | 16384 slots, `CRC16(key) % 16384`, `{...}` hash tags — the same scheme as Redis Cluster. |
 | Any node is an entry point | If the shard leader lives on another node, the request is forwarded to it over internal gRPC. `get k1 k2 …` is split by shard and executed in parallel. |
 | Protocols | memcached text (classic + meta `mg ms md ma mn me`) on port 11211; gRPC `pmc.v1.Memcache` on port 11212. |
-| Compatibility | Targets memcached 1.6.40+. In the differential test 32 of 33 scenarios match memcached 1.6.45 byte for byte; the remaining one is a bug in memcached itself. |
+| Compatibility | Targets memcached 1.6.40+. In the differential test 36 of 37 scenarios match memcached 1.6.45 byte for byte; the remaining one is a bug in memcached itself. |
 | CAS | The index of the Raft log entry: unique within a shard, monotonic, survives restarts and leader changes. |
 | Determinism | State changes only by applying the log. Time comes from the leader's timestamp in each entry, not from the replica's local clock. |
 

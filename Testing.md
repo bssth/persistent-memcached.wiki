@@ -15,13 +15,13 @@ From WSL with sources on a Windows drive, use `scripts/cargo.sh` instead of `car
 cargo test --workspace
 ```
 
-34 tests:
+39 tests:
 
 | Crate | Tests | What |
 |---|---|---|
-| `pmc-store` | 20 | exptime rules; memcached-style number parsing; `Store`: CAS = log index, expiry against replicated time, negative exptime, CAS semantics, append/prepend keeping flags, incr/decr, immediate and delayed flush_all, cleanup of dead items, stale values and win tokens, image round trip; snapshot round trip and corruption detection; WAL: append/read/reopen, cutting a torn tail, truncate and purge, truncating the whole log, out-of-order appends |
-| `pmc-proto` | 12 | pipelined classic commands, leading spaces, incremental values, error replies as in memcached master, swallowing data after bad headers, `noreply` on errors, too-large items, long lines and HTTP, meta commands and meta errors, reply encoding |
-| `pmcd` | 2 | CRC16 and slots against Redis reference values; shard placement and `cluster_id` |
+| `pmc-store` | 21 | exptime rules; memcached-style number parsing; `Store`: CAS = log index, expiry against replicated time, negative exptime, CAS semantics, append/prepend keeping flags and reporting the combined size, incr/decr, immediate and delayed flush_all, cleanup of dead items, stale values and win tokens, image round trip, a replica restored from a snapshot answering like one that applied the log; snapshot round trip and corruption detection; WAL: append/read/reopen, cutting a torn tail, truncate and purge, truncating the whole log, out-of-order appends |
+| `pmc-proto` | 13 | pipelined classic commands, leading spaces, incremental values, error replies as in memcached master, swallowing data after bad headers, `noreply` on errors, too-large items, long lines and HTTP, meta commands and meta errors, reply encoding, the return flags of `ms` |
+| `pmcd` | 5 | CRC16 and slots against Redis reference values; shard placement and `cluster_id`, including `max_item_size`; the node-wide memory limit across shards |
 
 WAL tests do real file IO in temporary directories, with fsync off, so they stay fast even on a slow disk.
 
@@ -43,11 +43,11 @@ python3 tests/compat/diff.py --memcached … --pmcd … -v meta-basic meta-quiet
 
 - Each case opens a fresh connection and starts with `flush_all`, so cases are independent.
 - Values that legitimately differ are normalized: CAS numbers (`VALUE … <cas>`, `c<cas>`), the version string, `t<ttl>`.
-- 33 cases cover set/get, multi-get order, add/replace, append/prepend, cas, delete, incr/decr including wrap-around and bad deltas, touch, gat, negative and past exptime, noreply, flush_all with and without delay, unknown commands, bad data chunks and lengths, empty values, over-long keys, requests split across packets, pipelining, and meta commands (basic, quiet mode, set modes, delete, arithmetic, errors, base64 keys, stale values and leases), verbosity, a `cas` with a missing argument.
+- 37 cases cover set/get, multi-get order, add/replace, append/prepend, cas, delete, incr/decr including wrap-around and bad deltas, touch, gat, negative and past exptime, noreply, flush_all with and without delay, unknown commands, bad data chunks and lengths, empty values, over-long keys, requests split across packets, pipelining, and meta commands (basic, quiet mode, set modes, delete, arithmetic, errors, base64 keys, stale values and leases, the return flags of `ms` and its `s` after append/prepend and failed stores), verbosity, a `cas` with a missing argument.
 - `KNOWN_DIFFERENCES` lists deliberate or upstream deviations: they are reported but do not fail the run. Currently one: `key-too-long` — memcached 1.6.45 sends a stray empty line after the error.
 - Exit code 1 if any case outside `KNOWN_DIFFERENCES` differs.
 
-Result against memcached **1.6.45**: 32 of 33 cases identical, the 33rd is the known upstream difference. Against older versions (≤ 1.6.39, e.g. Ubuntu 22.04's 1.6.14) more cases differ because of the parser changes in 1.6.40 (`ERROR` vs `CLIENT_ERROR`, `HD ` with a trailing space, no `O`/`k` on `EN`); those are version differences, not pmcd bugs.
+Result against memcached **1.6.45**: 36 of 37 cases identical, the 37th is the known upstream difference. Against older versions (≤ 1.6.39, e.g. Ubuntu 22.04's 1.6.14) more cases differ because of the parser changes in 1.6.40 (`ERROR` vs `CLIENT_ERROR`, `HD ` with a trailing space, no `O`/`k` on `EN`); those are version differences, not pmcd bugs.
 
 To add a case, add an entry to `CASES`: a name and a list of raw request chunks sent in order.
 
@@ -61,7 +61,7 @@ To add a case, add an entry to `CASES`: a name and a list of raw request chunks 
 4. Checks that every key has its exact value, deleted keys are gone, and the counter is 1000. Prints how many snapshots existed before the crash and how many were loaded.
 
 ```bash
-tests/recovery.sh                      # binary: $CARGO_TARGET_DIR/debug/pmcd, default ~/.cache/pmcd-target/debug/pmcd
+tests/recovery.sh                      # the debug binary from the target dir scripts/cargo.sh builds into
 tests/recovery.sh target/debug/pmcd    # or an explicit path
 ```
 
@@ -82,7 +82,7 @@ Environment: `PMCD_TEST_DIR` (default `/dev/shm/pmcd-recovery`), `PMCD_TEST_PORT
 PMCD_RUN=/dev/shm/pmcd-cluster python3 tests/cluster_test.py
 ```
 
-Uses the debug binary from `$CARGO_TARGET_DIR` (default `~/.cache/pmcd-target`); build it first. Data on tmpfs (`/dev/shm`) avoids slow-disk effects.
+Uses the debug binary from the target directory that `scripts/cargo.sh` builds into; build it first (`scripts/cargo.sh build`). Data on tmpfs (`/dev/shm`) avoids slow-disk effects.
 
 Measured on a dev machine (WSL, all three nodes on one machine): writes of the test key resumed ~0.02 s after the first kill and ~1.53 s after the second; no acknowledged writes were lost.
 
